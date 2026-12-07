@@ -59,7 +59,9 @@ int Instance::getinstances(lua_State* L)
     std::vector<int> nilParentRefs;
     if (lua_istable(L, -1))
     {
-        // Snapshot userdata entries before calling typeof/__index so GC on the weak bridge table cannot disrupt lua_next.
+        // Snapshot the userdata entries before calling typeof/__index: those can
+        // run arbitrary Luau and a GC step that rehashes the weak bridge table,
+        // which invalidates the lua_next cursor mid-walk.
         lua_newtable(L);
         const int snapIdx = lua_gettop(L);
         int rawCount = 0;

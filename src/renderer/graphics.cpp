@@ -2,6 +2,7 @@
 
 #include "client/env/libs/drawing/helpers/immediate.hpp"
 #include "core/diagnostics/log.hpp"
+#include "core/features/feature_gates.hpp"
 #include "core/scheduler/scheduler.hpp"
 #include "renderer/render_chain.hpp"
 #include "renderer/ui/ui.hpp"
@@ -381,6 +382,9 @@ HRESULT WINAPI module::core::graphics::c_graphics::hk_present(IDXGISwapChain* sw
 
     DrawingImmediate::RenderOverlay();
 
+    if (show_ui && !FeatureGates::InternalUI())
+        show_ui = false; // panel can't outlive its enabled toggle
+
     if (show_ui)
         ui::c_ui::draw();
 
@@ -445,7 +449,7 @@ void release_held_game_inputs(HWND hwnd, WNDPROC org_proc)
 
 LRESULT CALLBACK module::core::graphics::c_graphics::hk_wndproc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
-    if (msg == WM_KEYDOWN)
+    if (msg == WM_KEYDOWN && FeatureGates::InternalUI())
     {
         if (wparam == VK_INSERT || wparam == VK_END || wparam == VK_F2)
         {

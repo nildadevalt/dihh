@@ -5,6 +5,7 @@
 #include "client/env/libs/misc/misc.hpp"
 #include "client/env/libs/oth/oth.hpp"
 #include "client/env/libs/reflection/reflection.hpp"
+#include "core/features/feature_gates.hpp"
 #include "core/globals.hpp"
 
 #include <lapi.h>
@@ -22,6 +23,32 @@ lua_CFunction original_index = nullptr;
 lua_CFunction original_newindex = nullptr;
 lua_CFunction original_namecall = nullptr;
 static const char g_NativeInstanceIndexKey = 0;
+
+static const std::unordered_set<std::string_view> purchase_funcs = {
+    "PerformPurchase",
+    "PerformPurchaseV2",
+    "PerformBulkPurchase",
+    "PerformSubscriptionPurchase",
+    "PerformSubscriptionPurchaseV2",
+    "PerformCancelSubscription",
+    "PromptPurchase",
+    "PromptProductPurchase",
+    "PromptGamePassPurchase",
+    "PromptBundlePurchase",
+    "PromptBulkPurchase",
+    "PromptRobloxPurchase",
+    "PromptThirdPartyPurchase",
+    "PromptPremiumPurchase",
+    "PromptSubscriptionPurchase",
+    "PromptCancelSubscription",
+    "PromptNativePurchase",
+    "PromptNativePurchaseWithLocalPlayer",
+    "PromptNativePurchaseWithLocalPlayerWithPaymentSessionId",
+    "PromptNativePurchaseWithPaymentSessionId",
+    "PromptCollectiblesPurchase",
+    "PrepareCollectiblesPurchase",
+    "SetPurchasePromptIsShown",
+};
 
 static const std::unordered_set<std::string_view> blocked_funcs = {
     "Load",
@@ -170,6 +197,15 @@ static const std::unordered_set<std::string_view> blocked_funcs = {
     "UninstallPlugin",
 };
 
+static bool is_blocked_key(std::string_view key)
+{
+    if (blocked_funcs.find(key) == blocked_funcs.end())
+        return false;
+    if (FeatureGates::Purchases() && purchase_funcs.find(key) != purchase_funcs.end())
+        return false;
+    return true;
+}
+
 static const std::unordered_set<std::string_view> blocked_services = {
     "BrowserService",      "ScriptContext",  "ScriptProfilerService", "MicroProfilerService", "TestService",
     "StudioService",       "AccountService", "MessageBusService",     "OpenCloudService",     "HttpRbxApiService",
@@ -228,6 +264,8 @@ static bool is_executor_state(lua_State* L)
     // identify executor threads by capabilities or executor-tagged callstack frames.
     if (L->ci && L->base_ci)
     {
+        // Lock at most once for the whole walk: taking/dropping a shared_lock per
+        // frame thrashed the mutex on deep callstacks for every hooked metamethod.
         std::shared_lock<std::shared_mutex> lk(Shared::ExecutorClosuresMutex, std::defer_lock);
         for (CallInfo* ci = L->ci; ci > L->base_ci; --ci)
         {
@@ -680,7 +718,7 @@ int index_hook(lua_State* L)
     if (key.empty())
         return original_index(L);
 
-    if (blocked_funcs.find(key) != blocked_funcs.end())
+    if (is_blocked_key(key))
     {
         luaL_error(L, "attempt to access blocked function '%.*s'", static_cast<int>(key.size()), key.data());
         return 0;
@@ -839,7 +877,7 @@ int namecall_hook(lua_State* L)
             return 0;
         }
 
-        if (blocked_funcs.find(key) != blocked_funcs.end())
+        if (is_blocked_key(key))
         {
             luaL_error(L, "attempt to access blocked function '%.*s'", static_cast<int>(key.size()), key.data());
             return 0;

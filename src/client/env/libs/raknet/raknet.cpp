@@ -1,6 +1,7 @@
 #include "client/env/libs/raknet/Raknet.hpp"
 
 #include "client/env/env.hpp"
+#include "core/features/feature_gates.hpp"
 #include "core/globals.hpp"
 #include "core/roblox/offsets/update.hpp"
 #include "utils/utils.hpp"
@@ -543,6 +544,8 @@ void* __fastcall rakpeerReceiveHook(int64_t* _this)
 }
 void InitializeHook(uintptr_t Peer)
 {
+    if (!FeatureGates::Raknet())
+        return;
     if (hooked || !Peer || !CheckMemory(Peer + 0x300))
         return;
     const uintptr_t expectedVtable = ClientOffsets::RakNet::PeerVTable;

@@ -904,6 +904,8 @@ void PushGCObjects(lua_State* L, bool includeTables)
     lua_rawcheckstack(L, 4);
     luaC_threadbarrier(L);
 
+    // Pre-sized: a live client typically holds thousands of GC objects and
+    // growing a table through every rehash dominated the walk.
     lua_createtable(L, 8192, 0);
     lua_newtable(L);
 

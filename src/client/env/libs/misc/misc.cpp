@@ -37,6 +37,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -2173,6 +2174,9 @@ void register_lib(lua_State* L)
     Environment->make_global(L, ("getfunctionreferences"), getfunctionreferences, Miscellaneous::funcnameinc++);
     RegisterMessageBoxGlobal(L);
 
+    // Prewarm the local decompiler server off-thread so the first decompile() call
+    // does not pay for process spawn + server bind. Detached: it must never block
+    // or outlive teardown. A 150 ms probe is cheap and the server ignores GET /.
     std::thread(
         []()
         {

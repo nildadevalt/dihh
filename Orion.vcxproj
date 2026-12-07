@@ -131,6 +131,7 @@
     <ClCompile Include="src\core\diagnostics\crash_handler.cpp" />
     <ClCompile Include="src\core\diagnostics\log.cpp" />
     <ClCompile Include="src\core\execution\execution.cpp" />
+    <ClCompile Include="src\core\features\feature_gates.cpp" />
     <ClCompile Include="src\core\scheduler\scheduler.cpp" />
     <ClCompile Include="src\core\updater\updater.cpp" />
     <ClCompile Include="src\entry.cpp" />
@@ -186,6 +187,7 @@
     <ClInclude Include="src\core\communication\communication.hpp" />
     <ClInclude Include="src\core\diagnostics\crash_handler.hpp" />
     <ClInclude Include="src\core\diagnostics\log.hpp" />
+    <ClInclude Include="src\core\features\feature_gates.hpp" />
     <ClInclude Include="src\core\execution\execution.hpp" />
     <ClInclude Include="src\core\globals.hpp" />
     <ClInclude Include="src\core\roblox\offsets\client.hpp" />

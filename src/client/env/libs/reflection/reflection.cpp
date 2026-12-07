@@ -498,6 +498,10 @@ ScopedScriptable::ScopedScriptable(lua_State* L, int udIndex, const char* propNa
     if (scriptable_overrides.empty() || !L || !lua_isuserdata(L, udIndex) || !propName || !propName[0])
         return;
 
+    // Fast path: the instance pointer straight out of the userdata. Skipping the
+    // descriptor-name lookup matters because this runs on every property write of
+    // a scriptable-overridden instance, and the slow path walks the whole
+    // ClassDescriptor property list by name.
     if (lua_objlen(L, udIndex) < sizeof(uintptr_t))
         return;
     const uintptr_t fastInst = seh_read_ptr(reinterpret_cast<uintptr_t>(lua_touserdata(L, udIndex)));
@@ -599,6 +603,8 @@ bool try_push_overridden_property(lua_State* L, int udIndex, const char* propNam
     if (scriptable_overrides.empty() || !L || !lua_isuserdata(L, udIndex) || !propName || !propName[0])
         return false;
 
+    // Same fast path as ScopedScriptable: this is on the __index path for every
+    // scriptable-overridden instance.
     if (lua_objlen(L, udIndex) < sizeof(uintptr_t))
         return false;
     const uintptr_t fastInst = seh_read_ptr(reinterpret_cast<uintptr_t>(lua_touserdata(L, udIndex)));

@@ -3,6 +3,7 @@
 #include "client/env/hooks/hooks.hpp"
 #include "client/env/libs/drawing/helpers/immediate.hpp"
 #include "core/diagnostics/log.hpp"
+#include "core/features/feature_gates.hpp"
 #include "core/globals.hpp"
 #include "core/roblox/offsets/update.hpp"
 #include "handler/tp_handler.hpp"
@@ -682,8 +683,10 @@ void EnvironmentAPI::initalizeEnvironment(lua_State* L)
     module::core::environment::FileDialog::register_lib(LuaState);
     module::core::environment::Bit::register_lib(LuaState);
     module::core::environment::Reflection::register_lib(LuaState);
-    module::core::environment::Oth::register_lib(LuaState);
-    module::core::environment::Raknet::register_lib(LuaState);
+    if (FeatureGates::Oth())
+        module::core::environment::Oth::register_lib(LuaState);
+    if (FeatureGates::Raknet())
+        module::core::environment::Raknet::register_lib(LuaState);
     module::core::environment::DrawingImmediate::register_lib(LuaState);
     module::core::environment::LuaStateProxy::register_lib(LuaState);
     module::core::environment::Actor::register_lib(LuaState);
