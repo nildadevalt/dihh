@@ -4,6 +4,8 @@ soon to add : luarmor support (experimental), luraph obfuscator support(partly),
 
 credit : https://github.com/nildadevalt/module
 
+**special thanks to: @ezanism**
+
 ## Requirements
 
 - **OS:** Windows 10 / 11 (x64)
