@@ -3,7 +3,6 @@
 #include "core/diagnostics/log.hpp"
 #include "core/globals.hpp"
 #include "core/module_info.hpp"
-#include "core/updater/updater.hpp"
 #include "core/scheduler/scheduler.hpp"
 #include "renderer/anti_afk.hpp"
 #include "renderer/graphics.hpp"
@@ -964,15 +963,6 @@ void module::core::graphics::ui::c_ui::draw()
             const float ver_x = origin.x + 20.0f * scale + brand_w;
             dl->AddText(GetFont(), ver_sz, ImVec2(ver_x, origin.y + (topbar_h - ver_sz) * 0.5f),
                         kTextSecondary, ModuleInfo::VersionLabel);
-
-            const std::string update_status = Updater::GetStatusMessage();
-            if (!update_status.empty())
-            {
-                const float ver_w = GetFont()->CalcTextSizeA(ver_sz, FLT_MAX, 0.0f, ModuleInfo::VersionLabel).x;
-                dl->AddText(GetFont(), ver_sz,
-                            ImVec2(ver_x + ver_w + 8.0f * scale, origin.y + (topbar_h - ver_sz) * 0.5f),
-                            IM_COL32(110, 220, 145, 255), update_status.c_str());
-            }
 
             // Center nav using Hugeicons atlas (Editor, Output, Settings)
             const float nav_gap = 4.0f * scale;

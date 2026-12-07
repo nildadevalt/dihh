@@ -22,11 +22,6 @@ inline constexpr const char* DecompilerAssetName = "decompiler.exe";
 inline constexpr const wchar_t* DecompilerFileNameW = L"decompiler.exe";
 inline constexpr const char* ChecksumsAssetName = "SHA256SUMS.txt";
 
-// Auto-update configuration
-inline const char* RepoSlug = XORSTR_STATIC("llevel/dihh");
-inline const char* AutoUpdateUrl = XORSTR_STATIC("https://api.github.com/repos/llevel/dihh/releases/latest");
-inline const char* UpdaterUserAgent = XORSTR_STATIC("Orion-Updater");
-
 // HTTP identity headers
 inline const char* ExecutorUserAgent = XORSTR_STATIC("Orion/1.0");
 inline const char* FingerprintHeader = XORSTR_STATIC("Orion-Fingerprint");

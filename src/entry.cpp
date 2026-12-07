@@ -5,7 +5,6 @@
 #include "core/globals.hpp"
 #include "core/module_info.hpp"
 #include "core/scheduler/scheduler.hpp"
-#include "core/updater/updater.hpp"
 #include "handler/tp_handler.hpp"
 #include "renderer/graphics.hpp"
 #include "utils/utils.hpp"
@@ -37,11 +36,9 @@ void raknetwatcher()
 
 void MainThread(HMODULE hModule)
 {
-#ifdef _DEBUG
+    // Logs.log is runtime gated: %APPDATA%Orionlogs.on must exist. See FeatureGates::Logs().
     LogFile::Init();
     LOGF("Module", "Execution diagnostics build started; pid=%lu", GetCurrentProcessId());
-#endif
-    Updater::StartBackgroundCheck();
     char appdata[MAX_PATH] = {};
     if (GetEnvironmentVariableA(("APPDATA"), appdata, MAX_PATH) && appdata[0] != '\0')
         Shared::workspace_folder =
