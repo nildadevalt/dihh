@@ -1031,26 +1031,34 @@ int getcallingscript(lua_State* L)
     return 1;
 }
 
-int getsenv(lua_State* L)
+// The client frees a thread's extra space once the script thread finishes, so a
+// finished thread can still carry a Script pointer that belongs to a different
+// script. A thread only belongs to `script` when its environment names it too.
+static bool ThreadEnvironmentNamesScript(lua_State* L, lua_State* thread, std::uintptr_t script)
 {
-    luaL_checktype(L, 1, LUA_TUSERDATA);
+    if (!thread || !thread->gt || thread->gt->tt != LUA_TTABLE)
+        return false;
 
-    auto script = *reinterpret_cast<std::uintptr_t*>(lua_touserdata(L, 1));
-    if (!script)
+    const int top = lua_gettop(L);
+
+    lua_pushvalue(thread, LUA_GLOBALSINDEX);
+    lua_xmove(thread, L, 1);
+
+    bool match = false;
+    if (lua_rawgetfield(L, -1, ("script")) == LUA_TUSERDATA)
     {
-        lua_pushnil(L);
-        return 1;
+        const void* payload = lua_touserdata(L, -1);
+        match = payload && *reinterpret_cast<const std::uintptr_t*>(payload) == script;
     }
 
-    lua_getfield(L, 1, ("ClassName"));
-    std::string className = lua_tostring(L, -1);
-    lua_pop(L, 1);
+    lua_settop(L, top);
+    return match;
+}
 
-    if (className != ("LocalScript") && className != ("Script"))
-    {
-        lua_pushnil(L);
-        return 1;
-    }
+static lua_State* FindScriptThread(lua_State* L, std::uintptr_t script)
+{
+    if (!L || !L->global || !script)
+        return nullptr;
 
     for (lua_Page* cur = L->global->allgcopages; cur;)
     {
@@ -1078,23 +1086,53 @@ int getsenv(lua_State* L)
                 continue;
 
             if (thread->global->mainthread != L->global->mainthread)
-            {
-                lua_pushnil(L);
-                return 1;
-            }
+                continue;
 
-            luaC_threadbarrier(L);
-            luaC_threadbarrier(thread);
+            if (!ThreadEnvironmentNamesScript(L, thread, script))
+                continue;
 
-            lua_pushvalue(thread, LUA_GLOBALSINDEX);
-            lua_xmove(thread, L, 1);
-            return 1;
+            return thread;
         }
 
         cur = next;
     }
 
-    lua_pushnil(L);
+    return nullptr;
+}
+
+int getsenv(lua_State* L)
+{
+    luaL_checktype(L, 1, LUA_TUSERDATA);
+
+    auto script = *reinterpret_cast<std::uintptr_t*>(lua_touserdata(L, 1));
+    if (!script)
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    lua_getfield(L, 1, ("ClassName"));
+    std::string className = lua_tostring(L, -1);
+    lua_pop(L, 1);
+
+    if (className != ("LocalScript") && className != ("Script"))
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    lua_State* thread = FindScriptThread(L, script);
+    if (!thread)
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    luaC_threadbarrier(L);
+    luaC_threadbarrier(thread);
+
+    lua_pushvalue(thread, LUA_GLOBALSINDEX);
+    lua_xmove(thread, L, 1);
     return 1;
 }
 
@@ -1123,46 +1161,15 @@ int getscriptthread(lua_State* L)
         return 1;
     }
 
-    for (lua_Page* cur = L->global->allgcopages; cur;)
+    lua_State* thread = FindScriptThread(L, script);
+    if (!thread)
     {
-        lua_Page* next = luaM_getnextpage(cur);
-
-        char* start;
-        char* end;
-        int busy;
-        int block;
-        luaM_getpagewalkinfo(cur, &start, &end, &busy, &block);
-
-        for (char* pos = start; pos != end; pos += block)
-        {
-            auto gco = reinterpret_cast<GCObject*>(pos);
-
-            if (!gco || isdead(L->global, gco) || gco->gch.tt != LUA_TTHREAD)
-                continue;
-
-            auto thread = reinterpret_cast<lua_State*>(pos);
-
-            if (!thread->userdata || thread->userdata->Script.expired())
-                continue;
-
-            if ((uintptr_t)thread->userdata->Script.lock().get() != script)
-                continue;
-
-            if (thread->global->mainthread != L->global->mainthread)
-            {
-                lua_pushnil(L);
-                return 1;
-            }
-
-            lua_pushthread(thread);
-            lua_xmove(thread, L, 1);
-            return 1;
-        }
-
-        cur = next;
+        lua_pushnil(L);
+        return 1;
     }
 
-    lua_pushnil(L);
+    lua_pushthread(thread);
+    lua_xmove(thread, L, 1);
     return 1;
 }
 int checkcaller(lua_State* L)
@@ -1690,49 +1697,16 @@ int getscripthash(lua_State* L)
 // that table is the environment the module actually runs with
 static bool PushThreadEnvForScript(lua_State* L, std::uintptr_t script)
 {
-    if (!script)
+    lua_State* thread = FindScriptThread(L, script);
+    if (!thread)
         return false;
 
-    for (lua_Page* cur = L->global->allgcopages; cur;)
-    {
-        lua_Page* next = luaM_getnextpage(cur);
+    luaC_threadbarrier(L);
+    luaC_threadbarrier(thread);
 
-        char* start;
-        char* end;
-        int busy;
-        int block;
-        luaM_getpagewalkinfo(cur, &start, &end, &busy, &block);
-
-        for (char* pos = start; pos != end; pos += block)
-        {
-            auto gco = reinterpret_cast<GCObject*>(pos);
-
-            if (!gco || isdead(L->global, gco) || gco->gch.tt != LUA_TTHREAD)
-                continue;
-
-            auto thread = reinterpret_cast<lua_State*>(pos);
-
-            if (!thread->userdata || thread->userdata->Script.expired())
-                continue;
-
-            if ((uintptr_t)thread->userdata->Script.lock().get() != script)
-                continue;
-
-            if (thread->global->mainthread != L->global->mainthread)
-                continue;
-
-            luaC_threadbarrier(L);
-            luaC_threadbarrier(thread);
-
-            lua_pushvalue(thread, LUA_GLOBALSINDEX);
-            lua_xmove(thread, L, 1);
-            return true;
-        }
-
-        cur = next;
-    }
-
-    return false;
+    lua_pushvalue(thread, LUA_GLOBALSINDEX);
+    lua_xmove(thread, L, 1);
+    return true;
 }
 
 // every closure the module body creates carries the module's env — pull a

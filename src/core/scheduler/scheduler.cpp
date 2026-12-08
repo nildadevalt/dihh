@@ -200,7 +200,6 @@ inline lua_State* GetLuaStateForInstance(uintptr_t sc)
         return nullptr;
     __try
     {
-        *reinterpret_cast<BOOLEAN*>(sc + Offsets::ExtraSpace::RequireBypass) = TRUE;
         uintptr_t identity = 2;
         uintptr_t script = 0;
         lua_State* state = Roblox::GetLuaStateForInstance(sc, &identity, &script);

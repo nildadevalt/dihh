@@ -42,6 +42,63 @@ std::mutex g_BytecodeCacheMutex;
 std::unordered_map<BytecodeCacheKey, std::string, BytecodeCacheKeyHasher> g_BytecodeCache;
 constexpr size_t kMaxCachedSourceBytes = 512 * 1024;
 constexpr size_t kMaxCacheEntries = 48;
+
+// The client refuses to require a game ModuleScript from a thread it treats
+// as a RobloxScript. Wrapping require per VM and opening the ScriptContext
+// bypass byte only for the duration of the call keeps the feature without
+// leaving the flag set for integrity scanners to sample.
+constexpr char kRequireWrapperSource[] = R"LUA(local original = require
+local bypass = __orion_require_bypass
+local delay = task and task.delay
+local pack, unpack = table.pack, table.unpack
+if type(original) ~= "function" or type(bypass) ~= "function" then
+    return nil
+end
+return function(module)
+    bypass(true)
+    -- A module body that yields would otherwise leave the flag set for its
+    -- whole lifetime; the timer closes it as soon as the VM can run again.
+    if delay then
+        delay(0.001, bypass, false)
+    end
+    local results = pack(pcall(original, module))
+    bypass(false)
+    if not results[1] then
+        error(results[2], 0)
+    end
+    return unpack(results, 2, results.n)
+end)LUA";
+
+void InstallRequireWrapper(lua_State* L)
+{
+    // Every script gets its own sandbox global table, so the wrapper is
+    // installed per thread. It must never be written into the executor's
+    // shared globals: those are the client's global table and game scripts
+    // read require from the same place.
+    static const std::string WrapperBytecode = Execution::CompileScript(kRequireWrapperSource);
+    if (WrapperBytecode.empty())
+    {
+        LOGF("Execution", "require wrapper compile failed");
+        return;
+    }
+
+    if (luau_load(L, "=require_identity", WrapperBytecode.data(), WrapperBytecode.size(), 0) != LUA_OK)
+    {
+        LOGF("Execution", "require wrapper load failed: %s", lua_tostring(L, -1) ? lua_tostring(L, -1) : "non-string error");
+        lua_pop(L, 1);
+        return;
+    }
+
+    if (lua_pcall(L, 0, 1, 0) != LUA_OK || !lua_isfunction(L, -1))
+    {
+        LOGF("Execution", "require wrapper build failed: %s", lua_tostring(L, -1) ? lua_tostring(L, -1) : "non-string error");
+        lua_settop(L, 0);
+        return;
+    }
+
+    lua_setglobal(L, "require");
+    lua_settop(L, 0);
+}
 } // namespace
 
 class BytecodeEncoder : public Luau::BytecodeEncoder
@@ -123,6 +180,7 @@ void Execution::ExecuteBytecode(lua_State* L, const std::string& Bytecode)
 
     luaL_sandboxthread(ExecutionThread);
     task_scheduler::SetThreadCapabilities(ExecutionThread, 8, MaxCapabilities);
+    InstallRequireWrapper(ExecutionThread);
 
     int LoadStatus = luau_load(ExecutionThread, "@Script", Bytecode.c_str(), Bytecode.length(), NULL);
     if (LoadStatus != LUA_OK)
