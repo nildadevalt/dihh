@@ -24,6 +24,15 @@ LUAU_FASTFLAGVARIABLE(LuauCoroutineFinally)
 LUAU_FASTFLAG(LuauLoadExplicitGcDisable)
 LUAU_FASTFLAG(LuauSaltedInterningTable)
 
+namespace
+{
+// The client repurposes the top four bits of the registry free-list heads as
+// protection status. Only the low 28 bits are a free index; a write of the
+// whole word wipes that status and trips the client's Luau integrity check.
+constexpr int kRegistryIndexMask = 0x0FFFFFFF;
+constexpr int kRegistryTagMask = ~kRegistryIndexMask;
+} // namespace
+
 /*
  * This file contains most implementations of core Lua APIs from lua.h.
  *
@@ -1872,9 +1881,10 @@ int lua_ref(lua_State* L, int idx)
     {
         LuaTable* reg = hvalue(registry(L));
 
-        if (g->registryfree != 0)
+        const int freehead = g->registryfree & kRegistryIndexMask;
+        if (freehead != 0)
         { // reuse existing slot
-            ref = g->registryfree;
+            ref = freehead;
         }
         else
         { // no free elements
@@ -1883,8 +1893,8 @@ int lua_ref(lua_State* L, int idx)
         }
 
         TValue* slot = luaH_setnum(L, reg, ref);
-        if (g->registryfree != 0)
-            g->registryfree = int(nvalue(slot));
+        if (freehead != 0)
+            g->registryfree = (g->registryfree & kRegistryTagMask) | (int(nvalue(slot)) & kRegistryIndexMask);
         setobj2t(L, slot, p);
         luaC_barriert(L, reg, p);
     }
@@ -1906,9 +1916,9 @@ int lua_unref(lua_State* L, int ref)
     TValue* mutableSlot = (TValue*)slot;
 
     // NB: no barrier needed because value isn't collectable
-    setnvalue(mutableSlot, g->registryfree);
+    setnvalue(mutableSlot, g->registryfree & kRegistryIndexMask);
 
-    g->registryfree = ref;
+    g->registryfree = (g->registryfree & kRegistryTagMask) | (ref & kRegistryIndexMask);
     return LUA_NOREF;
 }
 
@@ -1958,11 +1968,12 @@ int lua_weakref(lua_State* L, int idx)
         int& weakregistryfree = g->weakregistryfree;
         TValue* slot = nullptr;
 
-        if (weakregistryfree != 0)
+        const int weakfreehead = weakregistryfree & kRegistryIndexMask;
+        if (weakfreehead != 0)
         { // reuse existing slot
-            ref = weakregistryfree;
+            ref = weakfreehead;
             slot = luaH_setnum(L, weakregistry, ref);
-            weakregistryfree = int(nvalue(slot));
+            weakregistryfree = (weakregistryfree & kRegistryTagMask) | (int(nvalue(slot)) & kRegistryIndexMask);
         }
         else
         { // no free elements
@@ -1991,9 +2002,9 @@ int lua_weakunref(lua_State* L, int ref)
     TValue* slot = luaH_setnum(L, weakregistry, ref);
 
     // NB: no barrier needed because value isn't collectable
-    setnvalue(slot, g->weakregistryfree);
+    setnvalue(slot, g->weakregistryfree & kRegistryIndexMask);
 
-    g->weakregistryfree = ref;
+    g->weakregistryfree = (g->weakregistryfree & kRegistryTagMask) | (ref & kRegistryIndexMask);
     return LUA_NOREF;
 }
 

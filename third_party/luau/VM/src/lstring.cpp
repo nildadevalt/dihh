@@ -9,6 +9,11 @@
 
 LUAU_FASTFLAGVARIABLE(LuauSaltedInterningTable)
 
+// The client's VM initializes TString::lowBits to all ones for every string it interns;
+// its GC treats any other value as a foreign string object and clears the gc-object
+// violation bit in global_State::registryfree.
+constexpr uint16_t kStringLowBitsInit = 0xFFFF;
+
 #define salthash(hash, saltmult, saltadd) uint32_t((saltmult) * (hash) + (saltadd))
 #define tobucket(hash, hashshift) int((hash) >> (hashshift))
 
@@ -134,6 +139,7 @@ static TString* newlstr(lua_State* L, const char* str, size_t l, unsigned int h,
 
     TString* ts = luaM_newgco(L, TString, sizestring(l), L->activememcat, LUA_TSTRING);
     luaC_init(L, ts, LUA_TSTRING);
+    ts->lowBits = kStringLowBitsInit;
     ts->atom = ATOM_UNDEF;
     ts->hash = h;
     ts->len = unsigned(l);
@@ -170,6 +176,7 @@ TString* luaS_bufstart(lua_State* L, size_t size)
 
     TString* ts = luaM_newgco(L, TString, sizestring(size), L->activememcat, LUA_TSTRING);
     luaC_init(L, ts, LUA_TSTRING);
+    ts->lowBits = kStringLowBitsInit;
     ts->atom = ATOM_UNDEF;
     ts->hash = 0; // computed in luaS_buffinish
     ts->len = unsigned(size);
