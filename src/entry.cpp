@@ -36,7 +36,7 @@ void raknetwatcher()
 
 void MainThread(HMODULE hModule)
 {
-    // Logs.log is runtime gated: %APPDATA%Orionlogs.on must exist. See FeatureGates::Logs().
+    // Logs.log is runtime gated: %APPDATA%\Orion\logs.on must exist. See FeatureGates::Logs().
     LogFile::Init();
     LOGF("Module", "Execution diagnostics build started; pid=%lu", GetCurrentProcessId());
     char appdata[MAX_PATH] = {};

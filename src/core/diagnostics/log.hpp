@@ -7,12 +7,11 @@
 #include <string>
 #include <vector>
 
+// Compiled into every configuration; switched at runtime by FeatureGates::Logs()
+// (%APPDATA%\Orion\logs.on). A shipped Release build can produce Logs.log while a
+// test runs without being rebuilt with _DEBUG.
 #ifndef LOG_ENABLED
-#ifdef _DEBUG
 #define LOG_ENABLED 1
-#else
-#define LOG_ENABLED 0
-#endif
 #endif
 
 struct LogEntry
@@ -55,6 +54,7 @@ uint32_t LogLevelColor(LogLevel level);
 
 namespace LogFile
 {
+bool Enabled();
 void SetLevel(LogLevel level);
 LogLevel GetLevel();
 bool ShouldLog(LogLevel level);

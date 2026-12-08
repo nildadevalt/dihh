@@ -1,5 +1,7 @@
 #include "core/diagnostics/log.hpp"
 
+#include "core/features/feature_gates.hpp"
+
 #include <Windows.h>
 
 #include <cstdarg>
@@ -200,15 +202,20 @@ LogLevel GetLevel()
     return static_cast<LogLevel>(LevelStorage().load(std::memory_order_relaxed));
 }
 
+bool Enabled()
+{
+    return LOG_ENABLED && FeatureGates::Logs();
+}
+
 bool ShouldLog(LogLevel level)
 {
-    return LOG_ENABLED && static_cast<uint8_t>(level) >= LevelStorage().load(std::memory_order_relaxed) &&
+    return Enabled() && static_cast<uint8_t>(level) >= LevelStorage().load(std::memory_order_relaxed) &&
            level != LogLevel::Off;
 }
 
 void Write(const char* text, int length)
 {
-    if (!text || length <= 0)
+    if (!text || length <= 0 || !Enabled())
         return;
 
     LogFileState& state = GetState();
@@ -219,6 +226,19 @@ void Write(const char* text, int length)
     RotateIfNeededLocked(state);
     if (state.handle != INVALID_HANDLE_VALUE)
     {
+        // A session banner precedes the first line written, whenever the gate opens.
+        if (!state.initialized)
+        {
+            state.initialized = true;
+            char ts[32]{};
+            FormatTimestamp(ts, sizeof(ts));
+            char banner[256]{};
+            const int bannerLen = snprintf(banner, sizeof(banner), "\n=== Session Start %s | PID=%lu ===\n", ts,
+                                           GetCurrentProcessId());
+            DWORD bannerWritten = 0;
+            WriteFile(state.handle, banner, static_cast<DWORD>(bannerLen), &bannerWritten, nullptr);
+        }
+
         DWORD written = 0;
         WriteFile(state.handle, text, static_cast<DWORD>(length), &written, nullptr);
         FlushFileBuffers(state.handle);
@@ -237,17 +257,11 @@ void FormatTimestamp(char* buf, size_t bufSize)
 
 void Init()
 {
-    LogFileState& state = GetState();
-    if (state.initialized)
+    // Creates Logs.log up front when the gate is already open; Write() also opens it
+    // lazily if the marker appears after attach.
+    if (!Enabled())
         return;
-    state.initialized = true;
-
-    char ts[32]{};
-    FormatTimestamp(ts, sizeof(ts));
-    char banner[256]{};
-    const int len =
-        snprintf(banner, sizeof(banner), "\n=== Session Start %s | PID=%lu ===\n", ts, GetCurrentProcessId());
-    Write(banner, len);
+    (void)GetState();
 }
 
 const char* Path()

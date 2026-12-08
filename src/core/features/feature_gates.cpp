@@ -45,6 +45,12 @@ bool InternalUI()
     return poll_marker("internal-ui.on", false, cache);
 }
 
+bool Logs()
+{
+    static MarkerCache cache;
+    return poll_marker("logs.on", false, cache);
+}
+
 bool Raknet()
 {
     static MarkerCache cache;
