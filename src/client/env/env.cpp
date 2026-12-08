@@ -902,10 +902,40 @@ do
     genv.WebSocket = WebSocket
     genv.websocket = WebSocket
 
-    if type(genv.syn) == "table" then
-        genv.syn.websocket = WebSocket
-    else
-        genv.syn = { websocket = WebSocket }
+    if type(genv.syn) ~= "table" then
+        genv.syn = {}
+    end
+
+    genv.syn.websocket = WebSocket
+    if type(request) == "function" then
+        genv.syn.request = request
+        genv.syn.http_request = request
+    end
+    if type(set_thread_identity) == "function" then
+        genv.syn.set_thread_identity = set_thread_identity
+    end
+    if type(get_thread_identity) == "function" then
+        genv.syn.get_thread_identity = get_thread_identity
+    end
+    if type(queue_on_teleport) == "function" then
+        genv.syn.queue_on_teleport = queue_on_teleport
+    end
+
+    -- CoreGui is the only container game scripts cannot reach, so moving the
+    -- GUI there is what actually protects it. Resolve gethui at call time:
+    -- asking for it while the environment is still initialising would create
+    -- the hidden container before the client finishes booting.
+    genv.syn.protect_gui = function(gui)
+        if typeof(gui) == "Instance" then
+            pcall(function() gui.Parent = gethui() end)
+        end
+        return gui
+    end
+    genv.syn.unprotect_gui = function(gui)
+        if typeof(gui) == "Instance" then
+            pcall(function() gui.Parent = game:GetService("Players").LocalPlayer.PlayerGui end)
+        end
+        return gui
     end
 
     _G.WebSocket = WebSocket
