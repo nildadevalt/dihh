@@ -9,7 +9,8 @@ bool OthEnabled();
 bool RaknetEnabled();
 
 // Runtime gates polled from a cached marker check (at most twice a second):
-// Logs() follows %APPDATA%\Orion\logs.on, InternalUI() follows internal-ui.on.
+// Logs() follows %APPDATA%\Orion\logs.on; InternalUI() is on by default and
+// is disabled by %APPDATA%\Orion\internal-ui.off.
 bool Logs();
 bool InternalUI();
 

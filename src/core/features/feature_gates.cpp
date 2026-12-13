@@ -98,8 +98,11 @@ bool Logs()
 
 bool InternalUI()
 {
+    // Default ON: enabled unless the app explicitly writes internal-ui.off.
+    // (The old opt-in internal-ui.on marker is still honored implicitly: its
+    // absence no longer disables the panel.)
     static PolledMarker marker;
-    return PollMarker(marker, L"internal-ui.on");
+    return !PollMarker(marker, L"internal-ui.off");
 }
 
 void SetOthEnabled(bool enabled)
